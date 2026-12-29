@@ -9,18 +9,24 @@ func (c Config) Merge(cfg Config) Config {
 		return cfg
 	}
 
-	matched := make([]pair, 0, len(cfg.Sites))
+	sites := make([]Site, 0, len(c.Sites)+len(cfg.Sites))
+	matchedCfg := make([]bool, len(cfg.Sites))
 
-	unmatched := make([]Site, 0, len(cfg.Sites))
+	unmatched := make([]Site, 0, len(c.Sites))
 	for _, site := range c.Sites {
 		found := false
 
-		for _, cfgSite := range cfg.Sites {
-			if cfgSite.Match(site) {
-				matched = append(matched, pair{site, cfgSite})
-				found = true
+		for i, cfgSite := range cfg.Sites {
+			if !cfgSite.Match(site) {
+				continue
+			}
 
-				break
+			// Only the first match overrides the site, but later matches
+			// (such as an addressless fallback) aren't new sites either.
+			matchedCfg[i] = true
+			if !found {
+				sites = append(sites, site.Merge(cfgSite))
+				found = true
 			}
 		}
 
@@ -29,12 +35,12 @@ func (c Config) Merge(cfg Config) Config {
 		}
 	}
 
-	sites := make([]Site, 0, len(matched)+len(unmatched))
-	for _, p := range matched {
-		sites = append(sites, p.original.Merge(p.replacement))
-	}
-
 	sites = append(sites, unmatched...)
+	for i, site := range cfg.Sites {
+		if !matchedCfg[i] {
+			sites = append(sites, site)
+		}
+	}
 
 	return Config{Sites: sites}
 }
@@ -56,13 +62,9 @@ func (s Site) Merge(override Site) Site {
 		s.Address = override.Address
 	}
 
-	if s.Auth == nil {
+	if s.Auth == nil && override.Auth != nil {
 		s.Auth = override.copy()
 	}
 
 	return s
-}
-
-type pair struct {
-	original, replacement Site
 }
